@@ -662,9 +662,22 @@
           .select('*')
           .order('created_at', { ascending: false });
         if (error) throw error;
-        state.items = (data || []).map(rowToItem);
-        saveState();
-        renderGrid();
+
+        const cloudItems = (data || []).map(rowToItem);
+        if (cloudItems.length === 0 && state.items.length > 0) {
+          // First-time migration: never wipe local items when cloud table is still empty
+          await cloudUpsertMany(state.items);
+          setSyncStatus('synced', 'Cloud Synced');
+          showToast(`Backed up ${state.items.length} local items to cloud`);
+          return;
+        }
+
+        // Only replace local state when cloud has data (or both are empty)
+        if (cloudItems.length > 0 || state.items.length === 0) {
+          state.items = cloudItems;
+          saveState();
+          renderGrid();
+        }
         setSyncStatus('synced', 'Cloud Synced');
       } catch (err) {
         console.warn('Supabase sync failed:', err);
